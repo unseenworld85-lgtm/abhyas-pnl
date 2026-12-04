@@ -1,0 +1,13 @@
+{
+  "name": "abhyas-pnl",
+  "main": "worker.js",
+  "compatibility_date": "2025-01-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/share", "/api/*", "/r/*"]
+  },
+  "kv_namespaces": [
+    { "binding": "SNAP", "id": "PASTE_KV_NAMESPACE_ID_HERE" }
+  ]
+}
