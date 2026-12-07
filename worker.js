@@ -13,6 +13,23 @@ function isOwner(request, env) {
   return d === 0;
 }
 
+// Clean the owner's edits: {ovr:{date:number}, texts:{address:{t,o}}}
+function cleanEdits(b) {
+  b = b || {};
+  const ovr = {};
+  for (const [d, v] of Object.entries(b.ovr || {}))
+    if (DATE.test(d) && Number.isFinite(+v)) ovr[d] = Math.round(+v * 100) / 100;
+  if (Object.keys(ovr).length > 800) return null;
+  const texts = {};
+  let c = 0;
+  for (const [k, v] of Object.entries(b.texts || {})) {
+    if (!/^[-\d.]*\|\d+$/.test(k) || !v || typeof v.t !== "string" || typeof v.o !== "string") continue;
+    if (++c > 300) break;
+    texts[k] = { t: v.t.slice(0, 300), o: v.o.slice(0, 300) };
+  }
+  return { ovr, texts, updated: Date.now() };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -39,6 +56,8 @@ export default {
         if (Number.isFinite(+v)) segments[String(k).slice(0, 20)] = Math.round(+v * 100) / 100;
       const id = [...crypto.getRandomValues(new Uint8Array(4))].map(x => x.toString(16).padStart(2, "0")).join("");
       await env.SNAP.put("v:" + id, JSON.stringify({ name, daily, segments, simulated: true, created: Date.now() }));
+      // edits slot (optional "edits" from the sharing app); created now so the first edit is never a cached "not found"
+      await env.SNAP.put("e:" + id, JSON.stringify(cleanEdits(b.edits) || { ovr: {}, texts: {}, updated: Date.now() }));
       return J({ id });
     }
 
@@ -52,19 +71,10 @@ export default {
       const id = p.split("/").pop();
       if (!(await env.SNAP.get("v:" + id))) return J({ error: "not found" }, 404);
       let b; try { b = await request.json(); } catch { return J({ error: "bad json" }, 400); }
-      const ovr = {};
-      for (const [d, v] of Object.entries(b.ovr || {}))
-        if (DATE.test(d) && Number.isFinite(+v)) ovr[d] = Math.round(+v * 100) / 100;
-      if (Object.keys(ovr).length > 800) return J({ error: "too many edits" }, 400);
-      const texts = {};
-      let c = 0;
-      for (const [k, v] of Object.entries(b.texts || {})) {
-        if (!/^[-\d.]*\|\d+$/.test(k) || !v || typeof v.t !== "string" || typeof v.o !== "string") continue;
-        if (++c > 300) break;
-        texts[k] = { t: v.t.slice(0, 300), o: v.o.slice(0, 300) };
-      }
-      await env.SNAP.put("e:" + id, JSON.stringify({ ovr, texts, updated: Date.now() }));
-      return J({ ok: true });
+      const e = cleanEdits(b);
+      if (!e) return J({ error: "too many edits" }, 400);
+      await env.SNAP.put("e:" + id, JSON.stringify(e));
+      return J({ ok: true, updated: e.updated });
     }
 
     // GET /api/report/<id> -> snapshot json + owner's edits
