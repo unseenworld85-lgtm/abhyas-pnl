@@ -63,6 +63,7 @@ footer a{color:var(--brand);text-decoration:none}
 #dm #ds{background:var(--brand);border-color:var(--brand);color:#fff}
 #dm .dn{min-height:34px;font-size:12.5px;margin:10px 0 4px;line-height:1.4}
 #dm .db{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.ownn{font-size:12px;color:#2f6fdb;margin-top:16px}
 /* long-press edit */
 body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .ed{font:inherit;font-weight:700;color:inherit;letter-spacing:inherit;text-transform:inherit}
@@ -157,6 +158,8 @@ $("#yr").textContent=new Date().getFullYear();
 
 /* ---- per-day P&L: saved edits (this browser) ---- */
 let BASE=null, selKey=null, tipTimer=null, editK=null;
+let IS_OWNER=false, REPORT_ID=null;   // only the owner (logged in at /owner) can edit; REPORT_ID = saved report on the server
+const ownNote=()=>IS_OWNER?'<div class="ownn">\u270E Owner mode: box par long-press karke P&amp;L badlo'+(REPORT_ID?' (badlav sabko dikhega)':' (demo: sirf is browser mein)')+'</div>':'';
 let ovr={};
 const OKEY="abhyas-pnl:"+location.pathname+location.search;
 try{ ovr=JSON.parse(localStorage.getItem(OKEY)||"{}")||{}; }catch(e){ ovr={}; }
@@ -221,7 +224,8 @@ function openEdit(k){
   const v=curDaily()[k];
   dm.querySelector(".dh").textContent="Edit P&L \u00B7 "+fmtD(k);
   dInp.value=v===undefined?"":String(v);
-  dReset.style.display=(k in ovr)?"":"none";
+  dReset.textContent=REPORT_ID?"Delete day":"Reset";
+  dReset.style.display=(REPORT_ID?(v!==undefined):(k in ovr))?"":"none";
   hint();
   const vv=window.visualViewport, vw=vv?vv.width:innerWidth, vh=vv?vv.height:innerHeight;
   dm.style.left=(vv?vv.pageLeft:scrollX)+"px"; dm.style.top=(vv?vv.pageTop:scrollY)+"px";
@@ -231,10 +235,25 @@ function openEdit(k){
   dInp.focus();
 }
 function closeEdit(){ dm.style.display="none"; editK=null; dInp.blur(); }
-function saveEdit(){
+async function serverSet(k,v){   // owner edit of a saved report: stored on the server, everyone sees it
+  try{
+    const r=await fetch(API_BASE+"/api/report/"+REPORT_ID+"/day",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({date:k,value:v})});
+    if(r.status===401){ dHint.innerHTML='<span class="r">Owner login nahi hai. Pehle /owner par login karo.</span>'; return false; }
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){ dHint.innerHTML='<span class="r">'+(d.error==="at least one day needed"?"Kam se kam ek din rehna chahiye":"Save nahi hua, dobara try karo")+'</span>'; return false; }
+    BASE=d; return true;
+  }catch(e){ dHint.innerHTML='<span class="r">Network error, dobara try karo</span>'; return false; }
+}
+async function saveEdit(){
   const v=parseNum(dInp.value);
-  if(v===null){ hint(); if(!dInp.value.trim()) dHint.innerHTML='<span class="r">Number daalo, ya Reset dabao</span>'; return; }
+  if(v===null){ hint(); if(!dInp.value.trim()) dHint.innerHTML='<span class="r">'+(REPORT_ID?"Number daalo, ya Delete day dabao":"Number daalo, ya Reset dabao")+'</span>'; return; }
   const k=editK;
+  if(REPORT_ID){
+    const sv=dm.querySelector("#ds"); sv.disabled=true;
+    const ok=await serverSet(k,v); sv.disabled=false;
+    if(!ok) return;
+    closeEdit(); render(); select(k,true); return;
+  }
   if(BASE.daily[k]===v) delete ovr[k]; else ovr[k]=v;
   saveOvr(); closeEdit(); render(); select(k,true);
   if(window.applyEdits) window.applyEdits();
@@ -243,7 +262,11 @@ dInp.addEventListener("input",hint);
 dInp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); saveEdit(); } else if(e.key==="Escape") closeEdit(); });
 dm.querySelector("#ds").addEventListener("click",saveEdit);
 dm.querySelector("#dx").addEventListener("click",closeEdit);
-dm.querySelector("#dz").addEventListener("click",()=>{ const k=editK; delete ovr[k]; saveOvr(); closeEdit(); render(); select(k,true); if(window.applyEdits) window.applyEdits(); });
+dm.querySelector("#dz").addEventListener("click",async()=>{
+  const k=editK;
+  if(REPORT_ID){ const ok=await serverSet(k,null); if(!ok) return; closeEdit(); render(); select(k,true); return; }
+  delete ovr[k]; saveOvr(); closeEdit(); render(); select(k,true); if(window.applyEdits) window.applyEdits();
+});
 dm.querySelector("#dsg").addEventListener("click",()=>{ const t=dInp.value.trim(); dInp.value=t.startsWith("-")?t.slice(1):"-"+t; hint(); dInp.focus(); });
 
 /* tap = show day P&L, long press = edit */
@@ -251,7 +274,7 @@ dm.querySelector("#dsg").addEventListener("click",()=>{ const t=dInp.value.trim(
   const app=$("#app"); let lpT=null,lpFired=false,lx=0,ly=0;
   const cellOf=e=>e.target.closest&&e.target.closest(".c[data-k]");
   app.addEventListener("pointerdown",e=>{
-    const c=cellOf(e); if(!c) return;
+    const c=cellOf(e); if(!c||!IS_OWNER) return;
     lpFired=false; lx=e.clientX; ly=e.clientY; clearTimeout(lpT);
     lpT=setTimeout(()=>{ lpFired=true; if(navigator.vibrate) navigator.vibrate(15); openEdit(c.dataset.k); },500);
   });
@@ -287,7 +310,7 @@ function render(){
       <div class="stat s3"><div>Most profitable day<small>${top?fmtD(top[0]):"-"}</small><span class="${top?cls(top[1]):""}">${top?inr(top[1]):"-"}</span></div></div>
     </div>
     ${heat(daily,year)}
-    ${seg.map(([n,v])=>`<div class="seg">${n}<b class="${cls(v)}">${inr(v)}</b></div>`).join(" ")}`;
+    ${seg.map(([n,v])=>`<div class="seg">${n}<b class="${cls(v)}">${inr(v)}</b></div>`).join(" ")}${ownNote()}`;
   $(".user span").textContent=s.name;
   if(!selKey||!/^\d{4}-\d{2}-\d{2}$/.test(selKey)) selKey=entries.length?entries[entries.length-1][0]:null;
   if(selKey) select(selKey,false);
@@ -301,10 +324,13 @@ async function main(){
     if(!r.ok) throw 0;
     s=await r.json();
     if(!s||!s.daily||!s.name) throw 0;
+    if(/^[a-f0-9]{8}$/.test(id)) REPORT_ID=id;
   }catch(e){
     if(!DEMO_FALLBACK){ $("#msg").textContent="This report was not found or is no longer available."; return; }
     s=sampleReport();
   }
+  try{ const m=await fetch(`${API_BASE}/api/me`,{credentials:"same-origin",cache:"no-store"}); IS_OWNER=!!(await m.json()).owner; }catch(e){ IS_OWNER=false; }
+  if(REPORT_ID) ovr={};   // saved reports are edited on the server, not in this browser
   try{ BASE=s; render(); }
   catch(e){ console.error(e); $("#app").innerHTML='<div id="msg">This report was not found or is no longer available.</div>'; }
 }
@@ -405,6 +431,7 @@ main().finally(()=>{ if(window.applyEdits) window.applyEdits(); });
   pop.addEventListener("pointerdown",e=>{ e.preventDefault(); e.stopPropagation(); });
   pop.addEventListener("click",e=>{ const b=e.target.closest("[data-a]"); if(!b) return; if(b.dataset.a==="edit") startEdit(); else resetText(); });
   document.addEventListener("pointerdown",e=>{
+    if(!IS_OWNER) return;
     if(e.target.closest("#editpop")) return;
     if(editing&&editing.contains(e.target)) return;
     hide(); clearTimeout(timer);
