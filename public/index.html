@@ -182,32 +182,59 @@ async function checkKey(k){          // true = ok, false = wrong key, null = cou
   try{ const r=await fetch(`${API_BASE}/api/auth`,{headers:{"X-Owner-Key":k}}); return r.ok?true:(r.status===401||r.status===403?false:null); }
   catch(e){ return null; }
 }
-let pushT=null;
-function pushEdits(){ if(!OWNER) return; clearTimeout(pushT); pushT=setTimeout(doPush,350); }
-async function doPush(){
-  if(!OWNER) return;
-  try{
-    const r=await fetch(`${API_BASE}/api/edits/${encodeURIComponent(RID)}`,{method:"PUT",headers:{"Content-Type":"application/json","X-Owner-Key":OWNER},
-      body:JSON.stringify({ovr,texts:window.getTextStore?window.getTextStore():{}})});
-    if(r.status===401||r.status===403){ ownerOff(); toast("Owner login expire ho gaya, dobara login karo"); return; }
-    if(!r.ok) throw 0;
-    toast("Saved \u2713 ab sabko yahi dikhega");
-  }catch(e){ toast("Save nahi hua, internet check karke dobara try karo"); }
+/* owner's edits are ALWAYS kept in this device too (so a refresh never loses them) and pushed to the server for viewers */
+const LKEY="abhyas-owned:"+location.pathname+location.search;
+let SERVER_EDITS=null;
+function readLocal(){ try{ return JSON.parse(localStorage.getItem(LKEY)||"null"); }catch(e){ return null; } }
+function writeLocal(o){ try{ localStorage.setItem(LKEY,JSON.stringify(o)); }catch(e){} }
+function pickEdits(se){
+  if(!OWNER) return se;
+  const l=readLocal(), su=(se&&se.updated)||0;
+  if(l){ if(l.dirty||(l.su||0)>su) return {ovr:l.ovr,texts:l.texts,_local:true}; return se; }
+  if(!su){                       // old edits made before owner mode (local only)
+    try{
+      const lo=cleanOvr(JSON.parse(localStorage.getItem(OKEY)||"{}")), lt=JSON.parse(localStorage.getItem("abhyas-edits:"+location.pathname+location.search)||"{}")||{};
+      if(Object.keys(lo).length||Object.keys(lt).length) return {ovr:lo,texts:lt,_local:true};
+    }catch(e){}
+  }
+  return se;
 }
-function migrateLegacy(){            // first login: if server has no edits yet, adopt edits made earlier in this browser
+function loadEdits(){
+  const e=pickEdits(SERVER_EDITS);
+  ovr=cleanOvr(e&&e.ovr);
+  if(window.setTextStore) window.setTextStore(e&&e.texts);
+  return e;
+}
+let pushT=null;
+function pushEdits(quiet){
+  if(!OWNER) return;
+  const l=readLocal()||{};
+  writeLocal({ovr,texts:window.getTextStore?window.getTextStore():{},dirty:true,su:l.su||0});   // saved on this device immediately
+  clearTimeout(pushT); pushT=setTimeout(()=>doPush(quiet===true),350);
+}
+async function doPush(quiet){
+  if(!OWNER) return;
+  const texts=window.getTextStore?window.getTextStore():{};
+  try{
+    const r=await fetch(`${API_BASE}/api/edits/${encodeURIComponent(RID)}`,{method:"PUT",headers:{"Content-Type":"application/json","X-Owner-Key":OWNER},body:JSON.stringify({ovr,texts})});
+    if(r.status===401||r.status===403){ ownerOff(); if(!quiet) toast("Owner login expire ho gaya, dobara login karo"); return; }
+    if(r.status===404){ if(!quiet) toast("Ye page server pe saved report nahi hai, edit sirf is device me save hua"); return; }
+    if(!r.ok) throw r.status;
+    const j=await r.json(); writeLocal({ovr,texts,dirty:false,su:j.updated||0});
+    if(!quiet) toast("Saved \u2713 ab sabko yahi dikhega");
+  }catch(e){ if(!quiet) toast("Server pe save nahi hua ("+e+"), device me save hai"); }
+}
+function afterLogin(){
   if(!BASE) return;
-  if(Object.keys(ovr).length||Object.keys(window.getTextStore()).length) return;
-  let lo={},lt={};
-  try{ lo=cleanOvr(JSON.parse(localStorage.getItem(OKEY)||"{}")); lt=JSON.parse(localStorage.getItem("abhyas-edits:"+location.pathname+location.search)||"{}")||{}; }catch(e){}
-  if(!Object.keys(lo).length&&!Object.keys(lt).length) return;
-  ovr=lo; window.setTextStore(lt); render(); window.applyEdits(); pushEdits();
+  const e=loadEdits(); render(); if(window.applyEdits) window.applyEdits();
+  if(e&&e._local) pushEdits(true);
 }
 async function ownerLogin(){
   const k=prompt("Owner password"); if(!k) return;
   const ok=await checkKey(k);
   if(ok!==true){ toast(ok===false?"Galat password":"Server se connect nahi hua"); return; }
   OWNER=k; try{ localStorage.setItem(OWNER_LS,k); }catch(e){}
-  paintOwner(); toast("Owner mode ON \u2014 box ya text pe long-press karke edit karo"); migrateLegacy();
+  paintOwner(); toast("Owner mode ON \u2014 box ya text pe long-press karke edit karo"); afterLogin();
 }
 const saveOvr=()=>pushEdits();
 paintOwner();
@@ -365,7 +392,7 @@ async function main(){
     if(!DEMO_FALLBACK){ $("#msg").textContent="This report was not found or is no longer available."; return; }
     s=sampleReport();
   }
-  try{ BASE=s; ovr=cleanOvr(s.edits&&s.edits.ovr); if(window.setTextStore) window.setTextStore(s.edits&&s.edits.texts); render(); }
+  try{ BASE=s; SERVER_EDITS=s.edits||null; const e=loadEdits(); render(); if(e&&e._local) pushEdits(true); }
   catch(e){ console.error(e); $("#app").innerHTML='<div id="msg">This report was not found or is no longer available.</div>'; }
 }
 main().finally(()=>{ if(window.applyEdits) window.applyEdits(); });
