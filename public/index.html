@@ -43,6 +43,26 @@ footer .fi{width:12px;height:12px;object-fit:contain;vertical-align:-2px;margin-
 footer .row{display:flex;justify-content:space-between;color:#777}
 footer a{color:var(--brand);text-decoration:none}
 #msg{padding:80px 24px;text-align:center;color:#777}
+
+/* day pnl: tap tooltip, bottom bar, selected cell, edit dialog */
+.c[data-k]{cursor:pointer}
+.c.sel{box-shadow:inset 0 0 0 2px #555}
+.dbar{display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:wrap;font-size:12.5px;color:#666;margin:26px 0 0;max-width:888px}
+.dbar i{width:1px;height:14px;background:#ddd;display:inline-block}
+.dbar .dt{color:var(--brand);font-weight:500}
+.dbar b{font-weight:500}
+#ptip{position:absolute;display:none;z-index:98;background:#fff;color:#444;font:400 12px Inter,system-ui,sans-serif;padding:7px 10px;border-radius:4px;box-shadow:0 1px 6px rgba(0,0,0,.28);white-space:nowrap;pointer-events:none}
+#ptip b{font-weight:700}
+#dm{position:absolute;display:none;z-index:120;background:rgba(0,0,0,.35);align-items:center;justify-content:center;font-family:Inter,system-ui,sans-serif}
+#dm .dc{width:330px;background:#fff;border-radius:10px;padding:18px;box-shadow:0 6px 24px rgba(0,0,0,.3);transform-origin:center;color:#333}
+#dm .dh{font-weight:700;font-size:15px;margin-bottom:12px}
+#dm .dr{display:flex;gap:8px}
+#dm input{flex:1;min-width:0;font:500 16px Inter,system-ui,sans-serif;padding:10px 12px;border:1px solid #ccc;border-radius:6px;outline:none;-webkit-user-select:text;user-select:text}
+#dm input:focus{border-color:var(--brand)}
+#dm button{font:500 14px Inter,system-ui,sans-serif;padding:10px 14px;border:1px solid #ccc;border-radius:6px;background:#f6f6f6;color:#333;cursor:pointer}
+#dm #ds{background:var(--brand);border-color:var(--brand);color:#fff}
+#dm .dn{min-height:34px;font-size:12.5px;margin:10px 0 4px;line-height:1.4}
+#dm .db{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
 /* long-press edit */
 body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .ed{font:inherit;font-weight:700;color:inherit;letter-spacing:inherit;text-transform:inherit}
@@ -90,8 +110,8 @@ const inr = n => n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFracti
 const fmtD = d => new Date(d+"T00:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
 const cls = n => n >= 0 ? "g" : "r";
 
-function ring(days){
-  const p = Math.min(days,100)/100, R=34, C=2*Math.PI*R;
+function ring(days,total){   // fill = streak days / all trading-day boxes below
+  const p = total ? Math.min(1,days/total) : 0, R=34, C=2*Math.PI*R;
   return `<svg class="ring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="${R}" fill="none" stroke="#e6e6e6" stroke-width="7"/>
   <circle cx="40" cy="40" r="${R}" fill="none" stroke="#4cb86b" stroke-width="7" stroke-dasharray="${C*p} ${C}" transform="rotate(-90 40 40)"/></svg>`;
 }
@@ -105,8 +125,16 @@ function streaks(entries){            // entries: sorted [date, pnl]
   return {cur,cs:cur?cs:null,best,bs,be};
 }
 
+/* colour scale: bigger profit = darker green, bigger loss = darker red */
+const GREEN=[51,204,51], RED=[255,0,0], FLOOR=0.48;   // #33cc33 / #ff0000 laid over white; small = ~48% (#9de79d / #ff8585), biggest = 100%
+function shade(v,mxP,mxL){
+  const base=v>=0?GREEN:RED, t=Math.min(1,Math.abs(v)/(v>=0?mxP:mxL)), a=FLOOR+(1-FLOOR)*t;
+  return "rgb("+base.map(c=>Math.round(255-(255-c)*a)).join(",")+")";
+}
+
 function heat(daily,year){
-  const vals=Object.values(daily).filter(v=>v!==0), mx=Math.max(1,...vals.map(Math.abs));
+  const vals=Object.values(daily);
+  const mxP=Math.max(1,...vals.filter(v=>v>0)), mxL=Math.max(1,...vals.filter(v=>v<0).map(Math.abs));
   const names=["JAN","FEB","MAR","APR","MAY","JUNE","JULY","AUG","SEPT","OCT","NOV","DEC"];
   let out="";
   for(let m=0;m<12;m++){
@@ -117,19 +145,154 @@ function heat(daily,year){
       const dt=new Date(year,m,d);
       const k=year+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
       const v=daily[k], w=dt.getDay()===0||dt.getDay()===6;
-      let bg="";
-      if(v!==undefined){
-        const q=Math.abs(v)/mx, l=q>.66?2:q>.25?1:0;
-        bg = v>=0 ? ["#9de6a2","#6fd47a","#2fbf3f"][l] : ["#ff8f8f","#ff5a5a","#ff1f1f"][l];
-      }
-      cells+=`<div class="c${v===undefined&&w?" we":""}" ${bg?`style="background:${bg}"`:""} title="${k}${v!==undefined?" · "+inr(v):""}"></div>`;
+      const st=v!==undefined?` style="background:${shade(v,mxP,mxL)}"`:"";
+      cells+=`<div class="c${v===undefined&&w?" we":""}" data-k="${k}"${st}></div>`;
     }
     out+=`<div class="mb"><div class="grid">${cells}</div><div class="mon">${names[m]}</div></div>`;
   }
-  return `<div class="hm">${out}</div>`;
+  return `<div class="hm">${out}</div><div class="dbar"></div>`;
 }
 
 $("#yr").textContent=new Date().getFullYear();
+
+/* ---- per-day P&L: saved edits (this browser) ---- */
+let BASE=null, selKey=null, tipTimer=null, editK=null;
+let ovr={};
+const OKEY="abhyas-pnl:"+location.pathname+location.search;
+try{ ovr=JSON.parse(localStorage.getItem(OKEY)||"{}")||{}; }catch(e){ ovr={}; }
+const saveOvr=()=>{ try{ localStorage.setItem(OKEY,JSON.stringify(ovr)); }catch(e){} };
+const curDaily=()=>Object.assign({},BASE.daily,ovr);
+
+function kScale(){   // keep popups a normal on-screen size on phones (page is laid out 1160px wide)
+  const vv=window.visualViewport, vw=vv?vv.width:innerWidth, sm=Math.min(screen.width,screen.height||screen.width);
+  return sm<700?Math.max(1,vw/sm):1;
+}
+
+/* tooltip above tapped box */
+const tipEl=document.createElement("div"); tipEl.id="ptip"; document.body.appendChild(tipEl);
+function hideTip(){ tipEl.style.display="none"; clearTimeout(tipTimer); }
+function showTip(c,k){
+  const v=curDaily()[k];
+  tipEl.innerHTML=`Net realised P&amp;L on ${fmtD(k)}: <b class="${v===undefined?"":cls(v)}">${v===undefined?"–":inr(v)}</b>`;
+  const kk=kScale(), vv=window.visualViewport, vw=vv?vv.width:innerWidth;
+  tipEl.style.display="block"; tipEl.style.transform="scale("+kk+")"; tipEl.style.transformOrigin="0 0";
+  const r=c.getBoundingClientRect(), w=tipEl.offsetWidth*kk, h=tipEl.offsetHeight*kk, vx=vv?vv.pageLeft:scrollX;
+  const left=Math.min(Math.max(vx+4,r.left+scrollX+r.width/2-w/2),vx+vw-w-4);
+  let top=r.top+scrollY-h-6; if(r.top<h+8) top=r.bottom+scrollY+6;
+  tipEl.style.left=left+"px"; tipEl.style.top=top+"px";
+  clearTimeout(tipTimer); tipTimer=setTimeout(hideTip,2600);
+}
+
+/* line under the heatmap: Net realised P&L | date | F&O: value */
+function setBar(k){
+  const v=curDaily()[k], bar=$(".dbar"); if(!bar) return;
+  bar.innerHTML=`<span>Net realised P&amp;L</span><i></i><b class="dt">${fmtD(k)}</b><i></i><span>F&amp;O: <b class="${v===undefined?"":cls(v)}">${v===undefined?"-":inr(v)}</b></span>`;
+}
+function select(k,tip){
+  selKey=k;
+  document.querySelectorAll(".c.sel").forEach(x=>x.classList.remove("sel"));
+  const c=document.querySelector('.c[data-k="'+k+'"]'); if(c) c.classList.add("sel");
+  setBar(k);
+  if(tip&&c) showTip(c,k); else hideTip();
+}
+
+/* edit dialog (long press on a box) */
+const dm=document.createElement("div"); dm.id="dm";
+dm.innerHTML='<div class="dc"><div class="dh"></div><div class="dr"><button type="button" id="dsg" title="Plus / minus">\u00B1</button><input id="dv" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. -2500.50 or 4500"></div><div class="dn"></div><div class="db"><button type="button" id="dx">Cancel</button><button type="button" id="dz">Reset</button><button type="button" id="ds">Save</button></div></div>';
+document.body.appendChild(dm);
+const dInp=dm.querySelector("#dv"), dHint=dm.querySelector(".dn"), dCard=dm.querySelector(".dc"), dReset=dm.querySelector("#dz");
+["pointerdown","contextmenu"].forEach(ev=>dm.addEventListener(ev,e=>e.stopPropagation()));   // keep text-edit popup & browser menu out of the dialog
+
+function parseNum(t){
+  t=String(t).replace(/[\s,\u20B9]/g,"").replace(/[\u2212\u2013\u2014]/g,"-");
+  if(!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
+  return Math.round(parseFloat(t)*100)/100;
+}
+function hint(){
+  const t=dInp.value.trim();
+  if(!t){ dHint.innerHTML=""; return; }
+  const v=parseNum(t);
+  if(v===null) dHint.innerHTML='<span class="r">Sirf number daalo (loss ke liye number se pehle minus -)</span>';
+  else if(v<0) dHint.innerHTML='<span class="r">Loss \u2192 red box (loss jitna bada, red utna dark)</span>';
+  else dHint.innerHTML='<span class="g">Profit \u2192 green box (profit jitna bada, green utna dark)</span>';
+}
+function openEdit(k){
+  hideTip(); editK=k;
+  const v=curDaily()[k];
+  dm.querySelector(".dh").textContent="Edit P&L \u00B7 "+fmtD(k);
+  dInp.value=v===undefined?"":String(v);
+  dReset.style.display=(k in ovr)?"":"none";
+  hint();
+  const vv=window.visualViewport, vw=vv?vv.width:innerWidth, vh=vv?vv.height:innerHeight;
+  dm.style.left=(vv?vv.pageLeft:scrollX)+"px"; dm.style.top=(vv?vv.pageTop:scrollY)+"px";
+  dm.style.width=vw+"px"; dm.style.height=vh+"px";
+  dCard.style.transform="scale("+Math.min(kScale(),vw/350)+")";
+  dm.style.display="flex";
+  dInp.focus();
+}
+function closeEdit(){ dm.style.display="none"; editK=null; dInp.blur(); }
+function saveEdit(){
+  const v=parseNum(dInp.value);
+  if(v===null){ hint(); if(!dInp.value.trim()) dHint.innerHTML='<span class="r">Number daalo, ya Reset dabao</span>'; return; }
+  const k=editK;
+  if(BASE.daily[k]===v) delete ovr[k]; else ovr[k]=v;
+  saveOvr(); closeEdit(); render(); select(k,true);
+  if(window.applyEdits) window.applyEdits();
+}
+dInp.addEventListener("input",hint);
+dInp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); saveEdit(); } else if(e.key==="Escape") closeEdit(); });
+dm.querySelector("#ds").addEventListener("click",saveEdit);
+dm.querySelector("#dx").addEventListener("click",closeEdit);
+dm.querySelector("#dz").addEventListener("click",()=>{ const k=editK; delete ovr[k]; saveOvr(); closeEdit(); render(); select(k,true); if(window.applyEdits) window.applyEdits(); });
+dm.querySelector("#dsg").addEventListener("click",()=>{ const t=dInp.value.trim(); dInp.value=t.startsWith("-")?t.slice(1):"-"+t; hint(); dInp.focus(); });
+
+/* tap = show day P&L, long press = edit */
+(function(){
+  const app=$("#app"); let lpT=null,lpFired=false,lx=0,ly=0;
+  const cellOf=e=>e.target.closest&&e.target.closest(".c[data-k]");
+  app.addEventListener("pointerdown",e=>{
+    const c=cellOf(e); if(!c) return;
+    lpFired=false; lx=e.clientX; ly=e.clientY; clearTimeout(lpT);
+    lpT=setTimeout(()=>{ lpFired=true; if(navigator.vibrate) navigator.vibrate(15); openEdit(c.dataset.k); },500);
+  });
+  app.addEventListener("pointermove",e=>{ if(Math.abs(e.clientX-lx)>10||Math.abs(e.clientY-ly)>10) clearTimeout(lpT); });
+  ["pointerup","pointercancel"].forEach(ev=>app.addEventListener(ev,()=>clearTimeout(lpT)));
+  app.addEventListener("click",e=>{ const c=cellOf(e); if(!c) return; if(lpFired){ lpFired=false; return; } select(c.dataset.k,true); });
+  document.addEventListener("click",e=>{ if(!(e.target.closest&&e.target.closest(".c[data-k]"))) hideTip(); });
+  document.addEventListener("scroll",hideTip,true);
+})();
+
+function render(){
+  const s=BASE, daily=curDaily();
+  const entries=Object.entries(daily).sort(([a],[b])=>a<b?-1:1);
+  const net=entries.reduce((t,[,p])=>t+p,0);
+  const st=streaks(entries);
+  const top=entries.reduce((m,e)=>e[1]>(m?m[1]:-Infinity)?e:m,null);
+  const baseKeys=Object.keys(s.daily).sort();
+  const year=baseKeys.length?+baseKeys[baseKeys.length-1].slice(0,4):new Date().getFullYear();
+  const ini=s.name.split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase();
+  const delta=Object.keys(ovr).reduce((t,k)=>t+ovr[k]-(s.daily[k]||0),0);
+  const seg=Object.entries(s.segments||{}).map(([n,v],i)=>[n,i===0?Math.round((v+delta)*100)/100:v]);
+  document.title=s.name+" \u00B7 P&L report";
+  $("#app").innerHTML=`
+    <div class="top">
+      <div class="user"><div class="av">${ini}</div><span></span></div>
+      <div class="net"><small>Net realised P&amp;L</small><div class="since"><svg class="live" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="1.6" fill="#555"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg><span>Since ${entries.length?fmtD(entries[0][0]):"-"}</span></div><div class="v ${cls(net)}">${inr(net)}</div></div>
+    </div>
+    <div class="stats">
+      <div class="stat s1">${ring(st.cur,entries.length)}<div>Current streak<small>${st.cs?"From "+fmtD(st.cs):"-"}</small>${st.cur} days</div></div>
+      <div class="sep"></div>
+      <div class="stat s2">${ring(st.best,entries.length)}<div>Longest streak<small>${st.bs?fmtD(st.bs)+" - "+fmtD(st.be):"-"}</small>${st.best} days</div></div>
+      <div class="sep"></div>
+      <div class="stat s3"><div>Most profitable day<small>${top?fmtD(top[0]):"-"}</small><span class="${top?cls(top[1]):""}">${top?inr(top[1]):"-"}</span></div></div>
+    </div>
+    ${heat(daily,year)}
+    ${seg.map(([n,v])=>`<div class="seg">${n}<b class="${cls(v)}">${inr(v)}</b></div>`).join(" ")}`;
+  $(".user span").textContent=s.name;
+  if(!selKey||!/^\d{4}-\d{2}-\d{2}$/.test(selKey)) selKey=entries.length?entries[entries.length-1][0]:null;
+  if(selKey) select(selKey,false);
+}
+
 async function main(){
   const id=new URLSearchParams(location.search).get("id")||location.pathname.split("/").pop();
   let s;
@@ -142,33 +305,8 @@ async function main(){
     if(!DEMO_FALLBACK){ $("#msg").textContent="This report was not found or is no longer available."; return; }
     s=sampleReport();
   }
-  try{
-    const entries=Object.entries(s.daily).sort(([a],[b])=>a<b?-1:1);
-    const net=entries.reduce((t,[,p])=>t+p,0);
-    const st=streaks(entries);
-    const top=entries.reduce((m,e)=>e[1]>(m?m[1]:-Infinity)?e:m,null);
-    const year=entries.length?+entries[entries.length-1][0].slice(0,4):new Date().getFullYear();
-    const ini=s.name.split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase();
-    const seg=Object.entries(s.segments||{});
-    document.title=s.name+" · P&L report";
-    $("#app").innerHTML=`
-    <div class="top">
-      <div class="user"><div class="av">${ini}</div><span></span></div>
-      <div class="net"><small>Net realised P&amp;L</small><div class="since"><svg class="live" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="1.6" fill="#555"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg><span>Since ${entries.length?fmtD(entries[0][0]):"-"}</span></div><div class="v ${cls(net)}">${inr(net)}</div></div>
-    </div>
-    <div class="stats">
-      <div class="stat s1">${ring(st.cur)}<div>Current streak<small>${st.cs?"From "+fmtD(st.cs):"-"}</small>${st.cur} days</div></div>
-      <div class="sep"></div>
-      <div class="stat s2">${ring(st.best)}<div>Longest streak<small>${st.bs?fmtD(st.bs)+" - "+fmtD(st.be):"-"}</small>${st.best} days</div></div>
-      <div class="sep"></div>
-      <div class="stat s3"><div>Most profitable day<small>${top?fmtD(top[0]):"-"}</small><span class="${top?cls(top[1]):""}">${top?inr(top[1]):"-"}</span></div></div>
-    </div>
-    ${heat(Object.fromEntries(entries),year)}
-    ${seg.map(([n,v])=>`<div class="seg">${n}<b class="${cls(v)}">${inr(v)}</b></div>`).join(" ")}`;
-    $(".user span").textContent=s.name;
-  }catch(e){
-    $("#msg").textContent="This report was not found or is no longer available.";
-  }
+  try{ BASE=s; render(); }
+  catch(e){ console.error(e); $("#app").innerHTML='<div id="msg">This report was not found or is no longer available.</div>'; }
 }
 main().finally(()=>{ if(window.applyEdits) window.applyEdits(); });
 
