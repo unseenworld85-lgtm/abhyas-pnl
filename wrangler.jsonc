@@ -5,10 +5,9 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": true
+    "run_worker_first": ["/share", "/api/*", "/r/*", "/owner", "/owner/*"]
   },
   "kv_namespaces": [
-    { "binding": "SNAP", "id": "7c6ccb7a649843e5b503d23607c486a5" },
-    { "binding": "KEYS", "id": "7d13e55e9b394321ba45898a4404cae6" }
+    { "binding": "SNAP", "id": "7c6ccb7a649843e5b503d23607c486a5" }
   ]
 }
