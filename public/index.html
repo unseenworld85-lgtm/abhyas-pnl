@@ -224,29 +224,10 @@ async function doPush(quiet){
     if(!quiet) toast("Saved \u2713 ab sabko yahi dikhega");
   }catch(e){ if(!quiet) toast("Server pe save nahi hua ("+e+"), device me save hai"); }
 }
-function afterLogin(){
-  if(!BASE) return;
-  const e=loadEdits(); render(); if(window.applyEdits) window.applyEdits();
-  if(e&&e._local) pushEdits(true);
-}
-async function ownerLogin(){
-  const k=prompt("Owner password"); if(!k) return;
-  const ok=await checkKey(k);
-  if(ok!==true){ toast(ok===false?"Galat password":"Server se connect nahi hua"); return; }
-  OWNER=k; try{ localStorage.setItem(OWNER_LS,k); }catch(e){}
-  paintOwner(); toast("Owner mode ON \u2014 box ya text pe long-press karke edit karo"); afterLogin();
-}
 const saveOvr=()=>pushEdits();
 paintOwner();
 $("#own").addEventListener("click",()=>{ if(OWNER&&confirm("Owner mode band karein?")) ownerOff(); });
-(function(){            // hidden login: tap the ABHYAS logo 5 times quickly
-  let n=0,t=null;
-  $(".logo").addEventListener("click",()=>{
-    if(OWNER) return;
-    n++; clearTimeout(t); t=setTimeout(()=>{ n=0; },2000);
-    if(n>=5){ n=0; ownerLogin(); }
-  });
-})();
+
 if(OWNER) checkKey(OWNER).then(ok=>{ if(ok===false) ownerOff(); });
 const curDaily=()=>Object.assign({},BASE.daily,ovr);
 
