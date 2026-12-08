@@ -342,7 +342,8 @@ function render(){
   const year=baseKeys.length?+baseKeys[baseKeys.length-1].slice(0,4):new Date().getFullYear();
   const ini=s.name.split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase();
   const delta=Object.keys(ovr).reduce((t,k)=>t+ovr[k]-(s.daily[k]||0),0);
-  const seg=Object.entries(s.segments||{}).map(([n,v],i)=>[n,i===0?Math.round(net*100)/100:v]);
+  const segE=Object.entries(s.segments||{});
+  const seg=(segE.length?segE:[["F&O",0]]).map(([n,v],i)=>[n,i===0?Math.round(net*100)/100:v]);   // F&O box always shown, = top net total
   document.title=s.name+" \u00B7 P&L report";
   $("#app").innerHTML=`
     <div class="top">
