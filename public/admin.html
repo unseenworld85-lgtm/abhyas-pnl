@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--g:#1db981;--r:#e5484d;--t:#444;--m:#9b9b9b;--b:#e8e8e8;--brand:#2f6fd6;--bg:#f6f7f9}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--t);background:var(--bg);min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.08);position:sticky;top:0;z-index:10}
+header b{color:var(--brand);font-weight:500;letter-spacing:.5px}
+main{max-width:760px;margin:0 auto;padding:20px 16px 110px}
+button{font:inherit;cursor:pointer;border:1px solid var(--b);background:#fff;color:var(--t);border-radius:6px;padding:9px 14px}
+button.p{background:var(--brand);border-color:var(--brand);color:#fff}
+button.d{color:var(--r)}
+button.s{padding:6px 10px;font-size:13px}
+button:disabled{opacity:.5;cursor:default}
+input,textarea{font:inherit;color:var(--t);border:1px solid var(--b);border-radius:6px;padding:9px 10px;background:#fff;width:100%}
+input:focus,textarea:focus{outline:none;border-color:var(--brand)}
+input.bad{border-color:var(--r);background:#fff5f5}
+h2{font-size:18px;font-weight:500;margin:4px 0 14px}
+h3{font-size:14px;font-weight:500;margin:22px 0 8px;color:#666}
+.card{background:#fff;border:1px solid var(--b);border-radius:10px;padding:14px 16px;margin-bottom:12px}
+.card .nm{font-size:16px;font-weight:500}
+.card .meta{font-size:12.5px;color:var(--m);margin:4px 0 12px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.row input:first-child{flex:1.4}.row input+input{flex:1}
+.row button{flex:none;padding:8px 11px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.muted{color:var(--m);font-size:13px}
+#login{max-width:340px;margin:12vh auto 0;text-align:center}
+#login .card{padding:24px 20px}
+#login input{margin:14px 0 12px;text-align:center}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--b);padding:12px 16px;display:flex;gap:10px;justify-content:center;align-items:center;z-index:10}
+.bar .in{max-width:728px;width:100%;display:flex;gap:10px;align-items:center}
+.bar .tot{flex:1;font-size:13px;color:#666}
+.bar .tot b{font-size:15px}
+.g{color:var(--g)}.r{color:var(--r)}
+.link{display:flex;gap:8px;margin-top:10px}
+.link input{font-size:13px}
+.ok{background:#effaf5;border:1px solid #b9ebd6}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);display:none;z-index:50;background:#222;color:#fff;font-size:13px;padding:9px 16px;border-radius:6px;max-width:90vw;text-align:center}
+.hide{display:none!important}
+.sticky-s{position:sticky;top:57px;background:var(--bg);padding:8px 0;z-index:5}
+</style>
+</head>
+<body>
+<header><b>ABHYAS &middot; ADMIN</b><button class="s hide" id="logout">Logout</button></header>
+<main>
+
+<!-- login -->
+<div id="login" class="hide">
+  <div class="card">
+    <h2>Owner login</h2>
+    <div class="muted">Sirf owner ke liye</div>
+    <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+    <button class="p" id="go" style="width:100%">Login</button>
+  </div>
+</div>
+
+<!-- list -->
+<div id="list" class="hide">
+  <div class="top"><h2 style="margin:0">Reports</h2><button class="p" id="new">+ New report</button></div>
+  <div id="items"></div>
+</div>
+
+<!-- new -->
+<div id="newv" class="hide">
+  <div class="top"><button id="nback" class="s">&larr; Back</button></div>
+  <h2>New report</h2>
+  <h3>Name</h3>
+  <input id="nname" placeholder="Report ka naam" maxlength="60">
+  <h3>Daily P&amp;L (har line me: date, value)</h3>
+  <textarea id="ndaily" rows="9" placeholder="2026-01-05, 1200.50&#10;2026-01-06, -300"></textarea>
+  <div class="muted" style="margin-top:6px">Date format YYYY-MM-DD. Value negative bhi ho sakti hai.</div>
+  <h3>Segments (optional, max 6)</h3>
+  <div id="nseg"></div>
+  <button class="s" id="naddseg">+ Segment</button>
+  <div style="margin-top:22px"><button class="p" id="ncreate" style="width:100%">Create report</button></div>
+</div>
+
+<!-- edit -->
+<div id="editv" class="hide">
+  <div class="top"><button id="eback" class="s">&larr; Back</button><span class="muted" id="eid"></span></div>
+  <div id="shared" class="card ok hide"></div>
+  <h3>Name</h3>
+  <input id="ename" maxlength="60">
+  <h3>Segments (max 6)</h3>
+  <div id="eseg"></div>
+  <button class="s" id="eaddseg">+ Segment</button>
+  <h3>Daily P&amp;L</h3>
+  <div class="sticky-s">
+    <div class="row" style="margin:0"><input id="q" placeholder="Search date / value"><button id="eaddday" class="s">+ Day</button></div>
+  </div>
+  <div id="edays"></div>
+  <div class="card" style="margin-top:18px">
+    <div class="muted" id="textinfo"></div>
+    <div style="margin-top:10px"><button class="s" id="opentext">Text edit karne ke liye report kholo (long-press)</button></div>
+  </div>
+</div>
+<div class="bar hide" id="ebar"><div class="in"><div class="tot" id="etot"></div><button class="p" id="esave">Save &amp; share</button></div></div>
+
+</main>
+<div id="toast"></div>
+
+<script>
+const KEY_LS="abhyas-owner-key";      // same key the report page uses, so the report opens in owner mode too
+let KEY=null; try{ KEY=localStorage.getItem(KEY_LS)||null; }catch(e){}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr=n=>n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const DATE=/^\d{4}-\d{2}-\d{2}$/;
+const link=id=>location.origin+"/r/"+id;
+let toastT=null;
+function toast(t){ const e=$("#toast"); e.textContent=t; e.style.display="block"; clearTimeout(toastT); toastT=setTimeout(()=>e.style.display="none",2600); }
+
+async function api(path,opt={}){
+  const r=await fetch(path,{...opt,headers:{"Content-Type":"application/json","X-Owner-Key":KEY||"",...(opt.headers||{})}});
+  if(r.status===401){ logout(true); throw new Error("Login expire ho gaya"); }
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error||("Error "+r.status));
+  return j;
+}
+function view(v){
+  for(const id of ["login","list","newv","editv"]) $("#"+id).classList.toggle("hide",id!==v);
+  $("#ebar").classList.toggle("hide",v!=="editv");
+  $("#logout").classList.toggle("hide",v==="login");
+  window.scrollTo(0,0);
+}
+function logout(silent){
+  KEY=null; try{ localStorage.removeItem(KEY_LS); }catch(e){}
+  view("login"); if(!silent) toast("Logout ho gaye");
+}
+async function login(){
+  const k=$("#pw").value; if(!k) return;
+  $("#go").disabled=true;
+  try{
+    const r=await fetch("/api/auth",{headers:{"X-Owner-Key":k}});
+    if(!r.ok){ toast(r.status===401?"Galat password":"Server error "+r.status); return; }
+    KEY=k; try{ localStorage.setItem(KEY_LS,k); }catch(e){}
+    $("#pw").value=""; showList();
+  }catch(e){ toast("Server se connect nahi hua"); }
+  finally{ $("#go").disabled=false; }
+}
+$("#go").onclick=login;
+$("#pw").addEventListener("keydown",e=>{ if(e.key==="Enter") login(); });
+$("#logout").onclick=()=>logout();
+
+/* ---------- list ---------- */
+async function showList(){
+  view("list"); $("#items").innerHTML='<div class="muted">Loading…</div>';
+  try{
+    const {reports}=await api("/api/admin/list");
+    if(!reports.length){ $("#items").innerHTML='<div class="card muted">Abhi koi report nahi hai. "+ New report" dabao.</div>'; return; }
+    $("#items").innerHTML=reports.map(r=>`
+      <div class="card" data-id="${esc(r.id)}">
+        <div class="nm">${esc(r.name)}</div>
+        <div class="meta">${esc(r.id)} &middot; ${r.days} days${r.from?` (${esc(r.from)} &rarr; ${esc(r.to)})`:""}</div>
+        <div class="acts">
+          <button class="p s" data-a="edit">Edit</button>
+          <button class="s" data-a="copy">Copy link</button>
+          <button class="s" data-a="open">Open</button>
+          <button class="s d" data-a="del">Delete</button>
+        </div>
+      </div>`).join("");
+  }catch(e){ $("#items").innerHTML='<div class="card r">'+esc(e.message)+'</div>'; }
+}
+$("#items").addEventListener("click",async e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  const card=b.closest(".card"), id=card.dataset.id, a=b.dataset.a;
+  if(a==="edit") openEdit(id);
+  else if(a==="open") window.open(link(id),"_blank");
+  else if(a==="copy") copy(link(id));
+  else if(a==="del"){
+    if(!confirm("Ye report hamesha ke liye delete ho jayegi. Link bhi kaam karna band kar dega. Pakka?")) return;
+    try{ await api("/api/admin/report/"+id,{method:"DELETE"}); toast("Deleted"); showList(); }catch(err){ toast(err.message); }
+  }
+});
+async function copy(t){
+  try{ await navigator.clipboard.writeText(t); toast("Link copy ho gaya"); }
+  catch(e){ prompt("Link copy karo:",t); }
+}
+
+/* ---------- segment rows (shared by new + edit) ---------- */
+function segRow(box,k="",v=""){
+  const d=document.createElement("div"); d.className="row";
+  d.innerHTML=`<input placeholder="Name (e.g. F&O)" maxlength="20" value="${esc(k)}"><input placeholder="Value" value="${esc(v)}"><button class="d" title="Remove">&times;</button>`;
+  d.querySelector("button").onclick=()=>d.remove();
+  box.appendChild(d);
+}
+function readSegs(box){
+  const o={};
+  for(const r of box.querySelectorAll(".row")){
+    const [k,v]=[...r.querySelectorAll("input")].map(i=>i.value.trim());
+    if(!k&&!v) continue;
+    if(!k||!Number.isFinite(+v.replace(/,/g,""))||v==="") throw new Error("Segment '"+(k||"?")+"' ki value sahi nahi hai");
+    o[k]=+v.replace(/,/g,"");
+  }
+  if(Object.keys(o).length>6) throw new Error("Max 6 segments");
+  return o;
+}
+function addSeg(box){ if(box.querySelectorAll(".row").length>=6) return toast("Max 6 segments"); segRow(box); }
+
+/* ---------- new report ---------- */
+$("#new").onclick=()=>{ $("#nname").value=""; $("#ndaily").value=""; $("#nseg").innerHTML=""; view("newv"); };
+$("#nback").onclick=showList;
+$("#naddseg").onclick=()=>addSeg($("#nseg"));
+$("#ncreate").onclick=async()=>{
+  try{
+    const name=$("#nname").value.trim(); if(!name) throw new Error("Naam daalo");
+    const daily={};
+    for(const line of $("#ndaily").value.split("\n")){
+      const t=line.trim(); if(!t) continue;
+      const m=t.match(/^(\d{4}-\d{2}-\d{2})[\s,;:=\t]+(-?[\d,]*\.?\d+)$/);
+      if(!m) throw new Error("Ye line samajh nahi aayi: "+t);
+      daily[m[1]]=+m[2].replace(/,/g,"");
+    }
+    if(!Object.keys(daily).length) throw new Error("Kam se kam ek din ka P&L daalo");
+    const segments=readSegs($("#nseg"));
+    $("#ncreate").disabled=true;
+    const {id}=await api("/share",{method:"POST",body:JSON.stringify({name,daily,segments})});
+    toast("Report ban gayi"); await openEdit(id,true);
+  }catch(e){ toast(e.message); }
+  finally{ $("#ncreate").disabled=false; }
+};
+
+/* ---------- edit ---------- */
+let curId=null;
+function dayRow(date="",val=""){
+  const d=document.createElement("div"); d.className="row";
+  d.innerHTML=`<input type="date" value="${esc(date)}"><input inputmode="text" placeholder="P&L" value="${esc(val)}"><button class="d" title="Remove day">&times;</button>`;
+  d.querySelector("button").onclick=()=>{ d.remove(); total(); };
+  d.querySelectorAll("input").forEach(i=>i.addEventListener("input",()=>{ i.classList.remove("bad"); total(); }));
+  return d;
+}
+function total(){
+  let t=0,n=0;
+  for(const r of $("#edays").children){ const v=+r.children[1].value.replace(/,/g,""); if(r.children[1].value.trim()!==""&&Number.isFinite(v)){ t+=v; n++; } }
+  $("#etot").innerHTML=`${n} days &middot; Total <b class="${t>=0?"g":"r"}">${inr(t)}</b>`;
+}
+async function openEdit(id,justCreated){
+  view("editv"); curId=id; $("#eid").textContent=id; $("#shared").classList.add("hide");
+  $("#ename").value=""; $("#eseg").innerHTML=""; $("#edays").innerHTML='<div class="muted">Loading…</div>'; $("#q").value="";
+  try{
+    const r=await api("/api/admin/report/"+id);
+    $("#ename").value=r.name;
+    for(const [k,v] of Object.entries(r.segments)) segRow($("#eseg"),k,v);
+    $("#edays").innerHTML="";
+    for(const d of Object.keys(r.daily).sort().reverse()) $("#edays").appendChild(dayRow(d,r.daily[d]));
+    $("#textinfo").textContent=r.textEdits?`${r.textEdits} text edit(s) report page pe save hain.`:"Report ke text (heading, labels) badalne ho to report kholo aur kisi text pe long-press karo.";
+    total();
+    if(justCreated) showShare();
+  }catch(e){ toast(e.message); showList(); }
+}
+function showShare(){
+  const s=$("#shared");
+  s.innerHTML=`<b>Share link</b><div class="muted">Isko kisi ko bhejo, wo sirf dekh sakte hain.</div>
+    <div class="link"><input readonly value="${esc(link(curId))}"><button class="p s" id="cp">Copy</button><button class="s" id="op">Open</button></div>`;
+  s.classList.remove("hide");
+  $("#cp").onclick=()=>copy(link(curId)); $("#op").onclick=()=>window.open(link(curId),"_blank");
+}
+$("#eback").onclick=showList;
+$("#eaddseg").onclick=()=>addSeg($("#eseg"));
+$("#eaddday").onclick=()=>{
+  const t=new Date(), iso=t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");
+  const r=dayRow(iso,""); $("#edays").prepend(r); r.children[1].focus(); total();
+};
+$("#q").addEventListener("input",()=>{
+  const q=$("#q").value.trim().toLowerCase();
+  for(const r of $("#edays").children) r.classList.toggle("hide",!!q&&!(r.children[0].value+" "+r.children[1].value).toLowerCase().includes(q));
+});
+$("#opentext").onclick=()=>window.open(link(curId),"_blank");
+$("#esave").onclick=async()=>{
+  try{
+    const name=$("#ename").value.trim(); if(!name) throw new Error("Naam khaali nahi ho sakta");
+    const daily={}; let bad=null;
+    for(const r of $("#edays").children){
+      const [di,vi]=r.querySelectorAll("input"), d=di.value, vs=vi.value.trim().replace(/,/g,"");
+      if(!d&&!vs) continue;
+      if(!DATE.test(d)){ di.classList.add("bad"); bad=bad||di; continue; }
+      if(vs===""||!Number.isFinite(+vs)){ vi.classList.add("bad"); bad=bad||vi; continue; }
+      if(d in daily){ di.classList.add("bad"); bad=bad||di; toast("Date repeat hai: "+d); continue; }
+      daily[d]=+vs;
+    }
+    if(bad){ bad.scrollIntoView({block:"center"}); bad.focus(); throw new Error("Laal wale boxes theek karo"); }
+    if(!Object.keys(daily).length) throw new Error("Kam se kam ek din chahiye");
+    const segments=readSegs($("#eseg"));
+    $("#esave").disabled=true;
+    await api("/api/admin/report/"+curId,{method:"PUT",body:JSON.stringify({name,daily,segments})});
+    toast("Saved \u2713 ab link kholne wale ko yahi dikhega"); showShare(); window.scrollTo(0,0);
+  }catch(e){ toast(e.message); }
+  finally{ $("#esave").disabled=false; }
+};
+
+/* ---------- start ---------- */
+(async()=>{
+  if(!KEY) return view("login");
+  try{ await showList(); }catch(e){ view("login"); }
+})();
+</script>
+</body>
+</html>
